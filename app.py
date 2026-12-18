@@ -1,15 +1,5 @@
 #!/usr/bin/env python3
-"""Linux system health check.
-
-Collects basic host, CPU, memory, uptime and disk metrics using only the
-Python standard library, compares them to configurable thresholds and reports
-the result as colorful human-readable text or JSON.
-
-Exit codes (Nagios-style, handy for cron and monitoring):
-    0 - OK
-    1 - WARNING
-    2 - CRITICAL
-"""
+"""Linux system health check with ANSI colors for Terminal & Jenkins."""
 
 from __future__ import annotations
 
@@ -25,18 +15,13 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 LOG = logging.getLogger("health_check")
 
 OK, WARNING, CRITICAL = 0, 1, 2
 STATUS_LABELS = {OK: "OK", WARNING: "WARNING", CRITICAL: "CRITICAL"}
 GIB = 1024**3
-
-
-# --------------------------------------------------------------------------- #
-# Terminal Colors & Styling (Zero external dependencies)
-# --------------------------------------------------------------------------- #
 
 
 class Style:
@@ -103,11 +88,6 @@ class Style:
         return f"[{bar}]"
 
 
-# --------------------------------------------------------------------------- #
-# Data models
-# --------------------------------------------------------------------------- #
-
-
 @dataclass
 class DiskInfo:
     mount: str
@@ -145,13 +125,7 @@ class HealthReport:
     overall_status: str = "OK"
 
 
-# --------------------------------------------------------------------------- #
-# Collectors
-# --------------------------------------------------------------------------- #
-
-
 def get_os_name() -> str:
-    """Return the distribution's pretty name from /etc/os-release."""
     try:
         for line in Path("/etc/os-release").read_text().splitlines():
             if line.startswith("PRETTY_NAME="):
@@ -162,7 +136,6 @@ def get_os_name() -> str:
 
 
 def get_uptime() -> str:
-    """Return system uptime as a human-readable string."""
     try:
         seconds = float(Path("/proc/uptime").read_text().split()[0])
     except (OSError, ValueError) as exc:
@@ -174,12 +147,11 @@ def get_uptime() -> str:
 
 
 def get_memory(warn: float, crit: float) -> MemoryInfo | None:
-    """Parse /proc/meminfo and return memory usage."""
     try:
         meminfo = {}
         for line in Path("/proc/meminfo").read_text().splitlines():
             key, value = line.split(":", 1)
-            meminfo[key] = int(value.split()[0]) * 1024  # kB -> bytes
+            meminfo[key] = int(value.split()[0]) * 1024
         total = meminfo["MemTotal"]
         available = meminfo["MemAvailable"]
     except (OSError, KeyError, ValueError) as exc:
@@ -196,7 +168,6 @@ def get_memory(warn: float, crit: float) -> MemoryInfo | None:
 
 
 def get_disks(paths: list[str], warn: float, crit: float) -> list[DiskInfo]:
-    """Return usage information for each requested mount point."""
     disks = []
     for path in paths:
         try:
@@ -219,17 +190,11 @@ def get_disks(paths: list[str], warn: float, crit: float) -> list[DiskInfo]:
 
 
 def classify(value: float, warn: float, crit: float) -> int:
-    """Map a metric to OK / WARNING / CRITICAL."""
     if value >= crit:
         return CRITICAL
     if value >= warn:
         return WARNING
     return OK
-
-
-# --------------------------------------------------------------------------- #
-# Report building and rendering
-# --------------------------------------------------------------------------- #
 
 
 def build_report(args: argparse.Namespace) -> tuple[HealthReport, int]:
@@ -290,7 +255,7 @@ def render_text(r: HealthReport, use_color: bool = True) -> str:
     out = [
         top_border,
         f"{s.cyan}║{s.reset}  {s.bold}{s.white}LINUX SYSTEM HEALTH REPORT{s.reset}"
-        f"{' ' * 25}OVERALL: {s.badge(r.overall_status)}",
+        f"{' ' * 27}OVERALL: {s.badge(r.overall_status)}",
         mid_border,
         kv_line("Timestamp", r.timestamp),
         kv_line("Hostname", f"{r.hostname} ({r.fqdn})"),
@@ -300,7 +265,6 @@ def render_text(r: HealthReport, use_color: bool = True) -> str:
         kv_line("Uptime", f"{s.green}{r.uptime}{s.reset}"),
     ]
 
-    # CPU Section
     out.append(section_title("CPU & Load"))
     cpu_bar = s.progress_bar(r.load_percent, r.load_status)
     out.append(f"  {s.dim}{'Cores':<14}:{s.reset} {s.white}{r.cpu_count} vCPU{s.reset}")
@@ -310,7 +274,6 @@ def render_text(r: HealthReport, use_color: bool = True) -> str:
         f"{cpu_bar} {r.load_percent:>5.1f}%  {s.badge(r.load_status)}"
     )
 
-    # Memory Section
     out.append(section_title("Memory"))
     if r.memory:
         mem_bar = s.progress_bar(r.memory.used_percent, r.memory.status)
@@ -327,7 +290,6 @@ def render_text(r: HealthReport, use_color: bool = True) -> str:
     else:
         out.append(f"  {s.yellow}Memory information unavailable{s.reset}")
 
-    # Disk Section
     out.append(section_title("Disk Usage"))
     header = (
         f"  {s.bold}{s.dim}{'Mount':<14}{'Total':>8}{'Used':>8}{'Free':>8}"
@@ -352,19 +314,12 @@ def render_text(r: HealthReport, use_color: bool = True) -> str:
     return "\n".join(out)
 
 
-# --------------------------------------------------------------------------- #
-# CLI
-# --------------------------------------------------------------------------- #
-
-
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(
         description="Linux system health check (CPU, memory, disk, uptime).",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    p.add_argument(
-        "-p", "--path", action="append", default=None, help="mount point to check (repeatable); default: /"
-    )
+    p.add_argument("-p", "--path", action="append", default=None, help="mount point to check (repeatable); default: /")
     p.add_argument("--disk-warn", type=float, default=80, help="disk used %% warning")
     p.add_argument("--disk-crit", type=float, default=90, help="disk used %% critical")
     p.add_argument("--mem-warn", type=float, default=80, help="memory used %% warning")
@@ -372,6 +327,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--load-warn", type=float, default=70, help="1-min load per core, in %%, warning")
     p.add_argument("--load-crit", type=float, default=100, help="1-min load per core, in %%, critical")
     p.add_argument("--json", action="store_true", help="output JSON instead of text")
+    p.add_argument("--color", action="store_true", help="force ANSI colors even in non-TTY (e.g., CI/Jenkins)")
     p.add_argument("--no-color", action="store_true", help="disable ANSI colors in output")
     p.add_argument("-o", "--output", type=Path, help="also write the report to this file (plain text)")
     p.add_argument("-v", "--verbose", action="store_true", help="enable debug logging")
@@ -400,7 +356,8 @@ def main(argv: list[str] | None = None) -> int:
         term_output = json.dumps(asdict(report), indent=2)
         file_output = term_output
     else:
-        use_color = sys.stdout.isatty() and not args.no_color
+        is_ci = bool(os.environ.get("JENKINS_URL") or os.environ.get("CI"))
+        use_color = (sys.stdout.isatty() or args.color or is_ci) and not args.no_color
         term_output = render_text(report, use_color=use_color)
         file_output = render_text(report, use_color=False)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Linux system health check with ANSI colors for Terminal & Jenkins."""
 
-fromfuture__ import annotations
+from __future__ import annotations
 
 import argparse
 import json

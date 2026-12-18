@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Linux system health check with ANSI colors for Terminal & Jenkins."""
+"""Linux system health check with high-contrast ANSI colors for Jenkins & Terminal."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 LOG = logging.getLogger("health_check")
 
@@ -45,27 +45,23 @@ class Style:
 
     @property
     def cyan(self) -> str:
-        return self._code("\033[96m")
+        return self._code("\033[36m")
 
     @property
     def blue(self) -> str:
-        return self._code("\033[94m")
+        return self._code("\033[34m")
 
     @property
     def green(self) -> str:
-        return self._code("\033[92m")
+        return self._code("\033[32m")
 
     @property
     def yellow(self) -> str:
-        return self._code("\033[93m")
+        return self._code("\033[33m")
 
     @property
     def red(self) -> str:
-        return self._code("\033[91m")
-
-    @property
-    def white(self) -> str:
-        return self._code("\033[97m")
+        return self._code("\033[31m")
 
     def status_color(self, status: str) -> str:
         if status == "CRITICAL":
@@ -242,36 +238,40 @@ def build_report(args: argparse.Namespace) -> tuple[HealthReport, int]:
 def render_text(r: HealthReport, use_color: bool = True) -> str:
     s = Style(enabled=use_color)
     width = 74
-    top_border = f"{s.cyan}╔{'═' * (width - 2)}╗{s.reset}"
-    mid_border = f"{s.cyan}╟{'─' * (width - 2)}╢{s.reset}"
-    bot_border = f"{s.cyan}╚{'═' * (width - 2)}╝{s.reset}"
+    top_border = f"{s.bold}{s.cyan}╔{'═' * (width - 2)}╗{s.reset}"
+    mid_border = f"{s.bold}{s.cyan}╟{'─' * (width - 2)}╢{s.reset}"
+    bot_border = f"{s.bold}{s.cyan}╚{'═' * (width - 2)}╝{s.reset}"
 
     def section_title(title: str) -> str:
         return f"\n{s.bold}{s.blue}▸ {title.upper()}{s.reset}"
 
     def kv_line(key: str, val: str) -> str:
-        return f"  {s.dim}{key:<14}:{s.reset} {s.white}{val}{s.reset}"
+        return f"  {key:<14}: {s.bold}{val}{s.reset}"
+
+    title_text = "LINUX SYSTEM HEALTH REPORT"
+    status_plain = f"OVERALL: [✔ {r.overall_status}]"
+    pad = max(2, width - 4 - len(title_text) - len(status_plain))
 
     out = [
         top_border,
-        f"{s.cyan}║{s.reset}  {s.bold}{s.white}LINUX SYSTEM HEALTH REPORT{s.reset}"
-        f"{' ' * 27}OVERALL: {s.badge(r.overall_status)}",
+        f"{s.bold}{s.cyan}║{s.reset}  {s.bold}{title_text}{s.reset}"
+        f"{' ' * pad}{s.bold}OVERALL:{s.reset} {s.badge(r.overall_status)}  {s.bold}{s.cyan}║{s.reset}",
         mid_border,
         kv_line("Timestamp", r.timestamp),
         kv_line("Hostname", f"{r.hostname} ({r.fqdn})"),
         kv_line("OS", r.os_name),
         kv_line("Kernel", f"{r.kernel} ({r.architecture})"),
         kv_line("Python", r.python_version),
-        kv_line("Uptime", f"{s.green}{r.uptime}{s.reset}"),
+        f"  {'Uptime':<14}: {s.bold}{s.green}{r.uptime}{s.reset}",
     ]
 
     out.append(section_title("CPU & Load"))
     cpu_bar = s.progress_bar(r.load_percent, r.load_status)
-    out.append(f"  {s.dim}{'Cores':<14}:{s.reset} {s.white}{r.cpu_count} vCPU{s.reset}")
+    out.append(f"  {'Cores':<14}: {s.bold}{r.cpu_count} vCPU{s.reset}")
     out.append(
-        f"  {s.dim}{'Load (1/5/15)':<14}:{s.reset} "
-        f"{s.white}{r.load_avg[0]} / {r.load_avg[1]} / {r.load_avg[2]}{s.reset}  "
-        f"{cpu_bar} {r.load_percent:>5.1f}%  {s.badge(r.load_status)}"
+        f"  {'Load (1/5/15)':<14}: "
+        f"{s.bold}{r.load_avg[0]} / {r.load_avg[1]} / {r.load_avg[2]}{s.reset}  "
+        f"{cpu_bar} {s.bold}{r.load_percent:>5.1f}%{s.reset}  {s.badge(r.load_status)}"
     )
 
     out.append(section_title("Memory"))
@@ -279,20 +279,20 @@ def render_text(r: HealthReport, use_color: bool = True) -> str:
         mem_bar = s.progress_bar(r.memory.used_percent, r.memory.status)
         used_gb = round(r.memory.total_gb - r.memory.available_gb, 2)
         out.append(
-            f"  {s.dim}{'Usage':<14}:{s.reset} "
-            f"{s.white}{used_gb} GB / {r.memory.total_gb} GB{s.reset} "
-            f"({s.cyan}{r.memory.available_gb} GB free{s.reset})"
+            f"  {'Usage':<14}: "
+            f"{s.bold}{used_gb} GB / {r.memory.total_gb} GB{s.reset} "
+            f"({s.bold}{s.cyan}{r.memory.available_gb} GB free{s.reset})"
         )
         out.append(
-            f"  {s.dim}{'Utilization':<14}:{s.reset} "
-            f"{mem_bar} {r.memory.used_percent:>5.1f}%  {s.badge(r.memory.status)}"
+            f"  {'Utilization':<14}: "
+            f"{mem_bar} {s.bold}{r.memory.used_percent:>5.1f}%{s.reset}  {s.badge(r.memory.status)}"
         )
     else:
-        out.append(f"  {s.yellow}Memory information unavailable{s.reset}")
+        out.append(f"  {s.bold}{s.yellow}Memory information unavailable{s.reset}")
 
     out.append(section_title("Disk Usage"))
     header = (
-        f"  {s.bold}{s.dim}{'Mount':<14}{'Total':>8}{'Used':>8}{'Free':>8}"
+        f"  {s.bold}{'Mount':<14}{'Total':>8}{'Used':>8}{'Free':>8}"
         f"  {'Usage Bar':<20}{'Use%':>7}  Status{s.reset}"
     )
     out.append(header)
@@ -301,12 +301,12 @@ def render_text(r: HealthReport, use_color: bool = True) -> str:
     for d in r.disks:
         disk_bar = s.progress_bar(d.used_percent, d.status, width=16)
         out.append(
-            f"  {s.white}{d.mount:<14}{s.reset}"
+            f"  {s.bold}{d.mount:<14}{s.reset}"
             f"{d.total_gb:>7.1f}G"
             f"{d.used_gb:>7.1f}G"
             f"{d.free_gb:>7.1f}G"
             f"  {disk_bar} "
-            f"{d.used_percent:>5.1f}%  {s.badge(d.status)}"
+            f"{s.bold}{d.used_percent:>5.1f}%{s.reset}  {s.badge(d.status)}"
         )
 
     out.append("")
